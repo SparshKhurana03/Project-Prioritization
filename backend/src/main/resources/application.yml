@@ -1,0 +1,30 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: prioritisation-portal
+  jackson:
+    default-property-inclusion: always
+
+portal:
+  # Organisational time zone used for "today" checks and displayed timestamps.
+  time-zone: Asia/Kolkata
+  # Origins allowed to call the API from a browser (the Vite dev server by default).
+  cors:
+    allowed-origins: http://localhost:5173
+  # Seed a handful of projects in different states on start-up, and print the demo walk-through.
+  seed-data: true
+  demo:
+    # Turn on when the whole workflow is implemented: prints the end-to-end walk-through at start-up.
+    happy-path: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
