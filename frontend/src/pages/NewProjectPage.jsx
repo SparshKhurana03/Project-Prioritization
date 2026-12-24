@@ -4,18 +4,15 @@ import { createProject } from '../api/projects.js';
 import ErrorBanner from '../components/ErrorBanner.jsx';
 import Field, { EnumSelect } from '../components/Field.jsx';
 import { useForm } from '../components/workflow/useForm.js';
+import { useReferenceData } from '../hooks/useReferenceData.js';
 import { label } from '../format.js';
 
-const BUSINESS_UNITS = ['MOTOR', 'DRIVELINE', 'SENSORS', 'RAILWAYS'];
-const REQUIRED_FOR = ['CORPORATE_OFFICE', 'PLANT_OT'];
-const REQUEST_TYPES = ['NEW_APPLICATION', 'AUTOMATION', 'SECURITY_HARDENING', 'AI_ML_ANALYSIS'];
-const SPONSOR_TYPES = ['DEPARTMENT_HOD', 'BUSINESS_UNIT_HEAD', 'PLANT_HEAD', 'FUNCTION_HEAD', 'CXO'];
-const BENEFIT_TYPES = ['TIME_SAVING', 'COST_SAVING'];
 const MAX_WORDS = 500;
 const wordCount = (s) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 
 export default function NewProjectPage() {
   const navigate = useNavigate();
+  const { data: ref, error: refError } = useReferenceData();
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const { values, setValues, onChange } = useForm({
@@ -41,6 +38,9 @@ export default function NewProjectPage() {
     }
   };
 
+  if (refError) return <ErrorBanner error={refError} />;
+  if (!ref) return <p className="muted">Loading reference data…</p>;
+
   const words = wordCount(values.requirementsSummary);
 
   return (
@@ -52,11 +52,11 @@ export default function NewProjectPage() {
       <div className="grid-2">
         <Field label="Requester name" name="requesterName" value={values.requesterName} onChange={onChange} />
         <Field label="Department" name="department" value={values.department} onChange={onChange} />
-        <EnumSelect label="Business unit" name="businessUnit" value={values.businessUnit} onChange={onChange} options={BUSINESS_UNITS} />
-        <EnumSelect label="Required for" name="requiredFor" value={values.requiredFor} onChange={onChange} options={REQUIRED_FOR} />
-        <EnumSelect label="Request type" name="requestType" value={values.requestType} onChange={onChange} options={REQUEST_TYPES} />
+        <EnumSelect label="Business unit" name="businessUnit" value={values.businessUnit} onChange={onChange} options={ref.businessUnits} />
+        <EnumSelect label="Required for" name="requiredFor" value={values.requiredFor} onChange={onChange} options={ref.requiredFor} />
+        <EnumSelect label="Request type" name="requestType" value={values.requestType} onChange={onChange} options={ref.requestTypes} />
         <Field label="Required by" name="requiredBy" type="date" value={values.requiredBy} onChange={onChange} />
-        <EnumSelect label="Sponsor type" name="sponsorType" value={values.sponsorType} onChange={onChange} options={SPONSOR_TYPES} />
+        <EnumSelect label="Sponsor type" name="sponsorType" value={values.sponsorType} onChange={onChange} options={ref.sponsorTypes} />
         <Field label="Sponsor name" name="sponsorName" value={values.sponsorName} onChange={onChange} />
       </div>
 
@@ -66,7 +66,7 @@ export default function NewProjectPage() {
 
       <fieldset className="field">
         <legend className="field-label">Expected benefits</legend>
-        {BENEFIT_TYPES.map((b) => (
+        {ref.benefitTypes.map((b) => (
           <label key={b} className="checkbox">
             <input type="checkbox" checked={values.benefits.includes(b)} onChange={() => toggleBenefit(b)} /> {label(b)}
           </label>

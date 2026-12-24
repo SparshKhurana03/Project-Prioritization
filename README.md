@@ -169,3 +169,20 @@ correct, well-tested solution beats a large unfinished one.
 | Frontend: new features, server-driven actions, error display | 15 |
 | Code review findings (`FINDINGS.md`) and fixes | 10 |
 | Code quality, README, commit history | 10 |
+
+---
+
+## 9. Team Module Ownership & Student 1 Design Decisions
+
+This repository is one integrated application shared by Pair 1:
+
+- **Student 1 — Ansh (`feature/student-1-intake-prioritisation`):** Intake, `ProjectRequest.Builder` & validation, `Sponsor` / `BenefitType`, `BusinessValueEstimate`, `RequirementsAssessment`, `CriterionScores`, `ScoreCard`, `PriorityBand`, `PriorityCalculator`, service methods (`submit`, `startReview`, `recordAssessment`, `score`), frontend intake/scoring/error wiring (`client.js`, `ErrorBanner.jsx`, `NewProjectPage.jsx`, `ScoreForm.jsx`), and Student 1 unit tests.
+- **Student 2 — Charvi (`feature/student-2-workflow-delivery`):** Remaining workflow state machine (approval, rejection, rework, resubmit), `sortedBacklog()`, `RequirementsDocumentRef`, `ProjectTask` & progress/completion, `ProjectFeedback`, `409 Conflict` handler, `BacklogPage`, `FeedbackForm`, server-driven `ActionPanel`, and scenarios `08`–`14`.
+
+### Student 1 Key Decisions & Assumptions
+- **Collect-all validation:** `ProjectRequest.Builder.build()`, `BusinessValueEstimate`, `RequirementsAssessment`, and `CriterionScores` collect every violation into a single `ProjectValidationException` so the REST API (`400`) and UI show all problems at once.
+- **Immutability & time:** `benefits` are defensively copied via `Set.copyOf(...)`, `getTasks()` returns `Collections.unmodifiableList(tasks)`, `submittedAt` is set only on `submit()`, and timestamps / future-date checks use the injected `Clock` (`Asia/Kolkata`).
+- **`BusinessValueEstimate` missing values:** `null` is normalized to `BigDecimal.ZERO` so an estimate may record time savings only, cost savings only, or both; neither may be negative and at least one must be positive.
+- **Deterministic scoring:** `PriorityCalculator.calculatePercentage` uses `BigDecimal` with explicit scale `2` and `RoundingMode.HALF_UP`; `PriorityBand.fromPercentage` compares with `BigDecimal.compareTo` against inclusive lower bounds (`85.00`, `70.00`, `50.00`).
+- **Centralised state transitions:** Student 1 transitions (`submit`, `startReview`, `recordAssessment`, `score`) live on `ProjectRequest` (accepting `Instant at` from the service's `Clock`) and are delegated by `ProjectWorkflowService`. Temporary public `setStatus` / `setPicked` methods remain only until Student 2 migrates the remaining transitions.
+- **Server-driven UI:** `NewProjectPage.jsx` and `ScoreForm.jsx` read enums and weights from `/api/reference-data`, and `client.js` / `ErrorBanner.jsx` surface RFC 7807 `violations[]` directly from the backend.

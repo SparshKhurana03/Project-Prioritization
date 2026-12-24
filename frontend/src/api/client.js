@@ -1,6 +1,21 @@
 // Thin fetch wrapper used by every API call.
 
-const BASE_URL = 'http://localhost:8080/api';
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api';
+
+export class ApiError extends Error {
+  constructor(status, problem) {
+    const message = problem?.detail || problem?.title || `Request failed: ${status}`;
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.title = problem?.title ?? null;
+    this.detail = problem?.detail ?? message;
+    this.violations = Array.isArray(problem?.violations) ? problem.violations : [];
+    this.projectId = problem?.projectId ?? null;
+    this.currentStatus = problem?.currentStatus ?? null;
+    this.operation = problem?.operation ?? null;
+  }
+}
 
 async function request(method, path, body) {
   const response = await fetch(BASE_URL + path, {
@@ -8,11 +23,20 @@ async function request(method, path, body) {
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) {
-    throw new Error(`Request failed: ${response.status}`);
-  }
   const text = await response.text();
-  return text ? JSON.parse(text) : null;
+  const data = text ? safeJsonParse(text) : null;
+  if (!response.ok) {
+    throw new ApiError(response.status, data);
+  }
+  return data;
+}
+
+function safeJsonParse(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 export const api = {
