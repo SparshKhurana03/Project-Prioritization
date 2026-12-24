@@ -2,6 +2,8 @@ package com.portal.prioritisation.service;
 
 import com.portal.prioritisation.MutableClock;
 import com.portal.prioritisation.domain.BusinessValueEstimate;
+import com.portal.prioritisation.domain.CriterionScores;
+import com.portal.prioritisation.domain.PriorityBand;
 import com.portal.prioritisation.domain.ProjectRequest;
 import com.portal.prioritisation.domain.ProjectStatus;
 import com.portal.prioritisation.domain.RequirementsAssessment;
@@ -13,10 +15,13 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.portal.prioritisation.TestData.assessment;
 import static com.portal.prioritisation.TestData.validBuilder;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -99,7 +104,22 @@ class ProjectWorkflowServiceTest {
                 .build();
         assertEquals(ProjectStatus.DRAFT, boundaryValid.getStatus());
     }
-    @Test @Disabled("TODO(candidate)") void scenario04_submitAndStartReviewSetSubmittedAt() { }
+    @Test
+    void scenario04_submitAndStartReviewSetSubmittedAt() {
+        UUID id = draft();
+        assertTrue(service.get(id).getSubmittedAt().isEmpty());
+
+        clock.advance(Duration.ofHours(2));
+        Instant submittedTime = clock.instant();
+        ProjectRequest submitted = service.submit(id);
+        assertEquals(ProjectStatus.SUBMITTED, submitted.getStatus());
+        assertEquals(submittedTime, submitted.getSubmittedAt().orElseThrow());
+
+        clock.advance(Duration.ofDays(1));
+        ProjectRequest reviewing = service.startReview(id);
+        assertEquals(ProjectStatus.UNDER_REVIEW, reviewing.getStatus());
+        assertEquals(submittedTime, reviewing.getSubmittedAt().orElseThrow());
+    }
     @Test
     void scenario05_invalidAssessmentRejected() {
         BusinessValueEstimate validValue = new BusinessValueEstimate(null, new BigDecimal("50000"));
@@ -122,7 +142,25 @@ class ProjectWorkflowServiceTest {
                 () -> new RequirementsAssessment(" ", 6, null, 0, new BigDecimal("-10"), "", null));
         assertEquals(7, multi.getViolations().size());
     }
-    @Test @Disabled("TODO(candidate)") void scenario07_scoreWithoutAssessmentRejected() { }
+    @Test
+    void scenario07_scoreWithoutAssessmentRejected() {
+        UUID id = draft();
+        service.submit(id);
+        service.startReview(id);
+
+        ProjectLifecycleException ex = assertThrows(ProjectLifecycleException.class,
+                () -> service.score(id, new CriterionScores(5, 4, 4, 3, 4, 5), "Ravi"));
+        assertEquals(id, ex.getProjectId());
+        assertEquals(ProjectStatus.UNDER_REVIEW, ex.getCurrentStatus());
+        assertEquals("score", ex.getOperation());
+
+        // Recording an assessment allows scoring to succeed and produce 84.00 / HIGH.
+        service.recordAssessment(id, assessment(clock));
+        ProjectRequest scored = service.score(id, new CriterionScores(5, 4, 4, 3, 4, 5), "Ravi");
+        assertEquals(ProjectStatus.SCORED, scored.getStatus());
+        assertEquals(new BigDecimal("84.00"), scored.getScoreCard().orElseThrow().percentage());
+        assertEquals(PriorityBand.HIGH, scored.getScoreCard().orElseThrow().band());
+    }
     @Test @Disabled("TODO(candidate)") void scenario08_approveBeforeScoringRejected() { }
     @Test @Disabled("TODO(candidate)") void scenario09_pickRejectedRequestRejected() { }
     @Test @Disabled("TODO(candidate)") void scenario10_startExecutionWithoutDocumentOrTasksRejected() { }

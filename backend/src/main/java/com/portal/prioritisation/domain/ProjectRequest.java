@@ -1,5 +1,6 @@
 package com.portal.prioritisation.domain;
 
+import com.portal.prioritisation.exception.ProjectLifecycleException;
 import com.portal.prioritisation.exception.ProjectValidationException;
 
 import java.math.BigDecimal;
@@ -88,8 +89,61 @@ public class ProjectRequest {
         this.picked = picked;
     }
 
-    // TODO(candidate): the remaining workflow operations (recordAssessment, score, approve, reject,
-    //  requestRework, resubmitForReview, pickForBacklog, attachRequirementsDocument, addTask,
+    public void submit(Instant at) {
+        if (status != ProjectStatus.DRAFT) {
+            throw new ProjectLifecycleException(id, status, "submit", "only a DRAFT can be submitted");
+        }
+        Instant timestamp = Objects.requireNonNull(at, "at");
+        this.submittedAt = timestamp;
+        history.add(new StatusChange(status, ProjectStatus.SUBMITTED, "submit", timestamp));
+        this.status = ProjectStatus.SUBMITTED;
+    }
+
+    public void startReview(Instant at) {
+        if (status != ProjectStatus.SUBMITTED) {
+            throw new ProjectLifecycleException(id, status, "startReview", "only a SUBMITTED request can start review");
+        }
+        Instant timestamp = Objects.requireNonNull(at, "at");
+        history.add(new StatusChange(status, ProjectStatus.UNDER_REVIEW, "startReview", timestamp));
+        this.status = ProjectStatus.UNDER_REVIEW;
+    }
+
+    public void recordAssessment(RequirementsAssessment newAssessment, Instant at) {
+        if (status != ProjectStatus.UNDER_REVIEW) {
+            throw new ProjectLifecycleException(id, status, "recordAssessment",
+                    "assessment can only be recorded when UNDER_REVIEW");
+        }
+        if (newAssessment == null) {
+            throw new ProjectValidationException("RequirementsAssessment", "assessment is required");
+        }
+        Instant timestamp = Objects.requireNonNull(at, "at");
+        this.assessment = newAssessment;
+        history.add(new StatusChange(status, status, "recordAssessment", timestamp));
+    }
+
+    public void requireScorable() {
+        if (status != ProjectStatus.UNDER_REVIEW) {
+            throw new ProjectLifecycleException(id, status, "score", "only an UNDER_REVIEW request can be scored");
+        }
+        if (assessment == null) {
+            throw new ProjectLifecycleException(id, status, "score",
+                    "cannot score a request without a requirements assessment");
+        }
+    }
+
+    public void score(ScoreCard newScoreCard, Instant at) {
+        requireScorable();
+        if (newScoreCard == null) {
+            throw new ProjectValidationException("ScoreCard", "scoreCard is required");
+        }
+        Instant timestamp = Objects.requireNonNull(at, "at");
+        this.scoreCard = newScoreCard;
+        history.add(new StatusChange(status, ProjectStatus.SCORED, "score", timestamp));
+        this.status = ProjectStatus.SCORED;
+    }
+
+    // TODO(candidate): the remaining workflow operations (approve, reject, requestRework,
+    //  resubmitForReview, pickForBacklog, attachRequirementsDocument, addTask,
     //  updateTaskStatus, startExecution, completeProject, recordFeedback) need somewhere to live.
 
     // =====================================================================================

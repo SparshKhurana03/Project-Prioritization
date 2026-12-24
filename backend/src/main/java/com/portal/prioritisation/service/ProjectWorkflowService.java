@@ -7,9 +7,11 @@ import com.portal.prioritisation.domain.ProjectStatus;
 import com.portal.prioritisation.domain.ProjectTask;
 import com.portal.prioritisation.domain.RequirementsAssessment;
 import com.portal.prioritisation.domain.RequirementsDocumentRef;
+import com.portal.prioritisation.domain.ScoreCard;
 import com.portal.prioritisation.domain.TaskStatus;
 import com.portal.prioritisation.exception.ProjectLifecycleException;
 import com.portal.prioritisation.exception.ProjectNotFoundException;
+import com.portal.prioritisation.exception.ProjectValidationException;
 import com.portal.prioritisation.repository.ProjectRequestRepository;
 import org.springframework.stereotype.Service;
 
@@ -54,30 +56,34 @@ public class ProjectWorkflowService {
 
     public ProjectRequest submit(UUID id) {
         ProjectRequest request = get(id);
-        if (request.getStatus() != ProjectStatus.DRAFT) {
-            throw new ProjectLifecycleException(id, request.getStatus(), "submit", "only a DRAFT can be submitted");
-        }
-        request.setStatus(ProjectStatus.SUBMITTED);
+        request.submit(clock.instant());
         return repository.save(request);
     }
 
     public ProjectRequest startReview(UUID id) {
         ProjectRequest request = get(id);
-        if (request.getStatus() == ProjectStatus.SUBMITTED) {
-            request.setStatus(ProjectStatus.UNDER_REVIEW);
+        request.startReview(clock.instant());
+        return repository.save(request);
+    }
+
+    public ProjectRequest recordAssessment(UUID id, RequirementsAssessment assessment) {
+        ProjectRequest request = get(id);
+        request.recordAssessment(assessment, clock.instant());
+        return repository.save(request);
+    }
+
+    public ProjectRequest score(UUID id, CriterionScores scores, String evaluator) {
+        ProjectRequest request = get(id);
+        request.requireScorable();
+        if (evaluator == null || evaluator.isBlank()) {
+            throw new ProjectValidationException("ScoreCard", "evaluator is required");
         }
+        ScoreCard card = calculator.scoreCard(scores, evaluator.strip(), clock.instant());
+        request.score(card, clock.instant());
         return repository.save(request);
     }
 
     // ---- TODO(candidate) ------------------------------------------------------------------
-
-    public ProjectRequest recordAssessment(UUID id, RequirementsAssessment assessment) {
-        throw new UnsupportedOperationException("TODO: recordAssessment");
-    }
-
-    public ProjectRequest score(UUID id, CriterionScores scores, String evaluator) {
-        throw new UnsupportedOperationException("TODO: score");
-    }
 
     public ProjectRequest approve(UUID id, String decidedBy, String comment) {
         throw new UnsupportedOperationException("TODO: approve");
