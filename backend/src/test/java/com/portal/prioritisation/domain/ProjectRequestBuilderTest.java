@@ -9,6 +9,7 @@ import java.util.Set;
 import static com.portal.prioritisation.TestData.validBuilder;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ProjectRequestBuilderTest {
@@ -32,5 +33,7 @@ class ProjectRequestBuilderTest {
         benefits.add(BenefitType.COST_SAVING);
 
         assertEquals(Set.of(BenefitType.TIME_SAVING), request.getBenefits());
+        assertThrows(UnsupportedOperationException.class, () -> request.getBenefits().add(BenefitType.COST_SAVING));
+        assertThrows(UnsupportedOperationException.class, () -> request.getTasks().clear());
     }
 }

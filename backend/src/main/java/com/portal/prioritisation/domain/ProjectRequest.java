@@ -6,9 +6,12 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -51,22 +54,21 @@ public class ProjectRequest {
 
     private ProjectRequest(Builder b, Instant now) {
         this.id = UUID.randomUUID();
-        this.requesterName = b.requesterName;
+        this.requesterName = b.requesterName.strip();
         this.businessUnit = b.businessUnit;
-        this.department = b.department;
+        this.department = b.department.strip();
         this.requiredFor = b.requiredFor;
         this.requestType = b.requestType;
-        this.requirementsSummary = b.requirementsSummary;
+        this.requirementsSummary = b.requirementsSummary.strip();
         this.requiredBy = b.requiredBy;
         this.sponsor = b.sponsor;
-        this.benefits = b.benefits;
+        this.benefits = Set.copyOf(b.benefits);
         this.createdAt = now;
-        this.submittedAt = now;
         this.history.add(new StatusChange(null, ProjectStatus.DRAFT, "create", now));
     }
 
     public static Builder builder() {
-        return new Builder(Clock.systemDefaultZone());
+        return new Builder(Clock.system(ZoneId.of("Asia/Kolkata")));
     }
 
     public static Builder builder(Clock clock) {
@@ -129,7 +131,7 @@ public class ProjectRequest {
     public Optional<String> getPickedBy() { return Optional.ofNullable(pickedBy); }
     public Optional<Instant> getPickedAt() { return Optional.ofNullable(pickedAt); }
     public Optional<RequirementsDocumentRef> getRequirementsDocument() { return Optional.ofNullable(requirementsDocument); }
-    public List<ProjectTask> getTasks() { return tasks; }
+    public List<ProjectTask> getTasks() { return Collections.unmodifiableList(tasks); }
     public Optional<Instant> getCompletedAt() { return Optional.ofNullable(completedAt); }
     public Optional<ProjectFeedback> getFeedback() { return Optional.ofNullable(feedback); }
     public List<StatusChange> getHistory() { return Collections.unmodifiableList(history); }
@@ -152,7 +154,7 @@ public class ProjectRequest {
         private Set<BenefitType> benefits;
 
         private Builder(Clock clock) {
-            this.clock = clock;
+            this.clock = Objects.requireNonNull(clock, "clock");
         }
 
         public Builder requesterName(String requesterName) { this.requesterName = requesterName; return this; }
@@ -162,18 +164,57 @@ public class ProjectRequest {
         public Builder requestType(RequestType requestType) { this.requestType = requestType; return this; }
         public Builder requirementsSummary(String summary) { this.requirementsSummary = summary; return this; }
         public Builder requiredBy(LocalDate requiredBy) { this.requiredBy = requiredBy; return this; }
+        public Builder requiredByEndOf(YearMonth month) {
+            this.requiredBy = month == null ? null : month.atEndOfMonth();
+            return this;
+        }
         public Builder sponsor(Sponsor sponsor) { this.sponsor = sponsor; return this; }
         public Builder benefits(Set<BenefitType> benefits) { this.benefits = benefits; return this; }
 
         public ProjectRequest build() {
+            List<String> violations = new ArrayList<>();
             if (requesterName == null || requesterName.isBlank()) {
-                throw new ProjectValidationException("ProjectRequest", "requesterName is required");
+                violations.add("requesterName is required");
+            }
+            if (businessUnit == null) {
+                violations.add("businessUnit is required");
             }
             if (department == null || department.isBlank()) {
-                throw new ProjectValidationException("ProjectRequest", "department is required");
+                violations.add("department is required");
             }
-            // TODO(candidate): validate the remaining fields (section 2 of the brief).
+            if (requiredFor == null) {
+                violations.add("requiredFor is required");
+            }
+            if (requestType == null) {
+                violations.add("requestType is required");
+            }
+            if (requirementsSummary == null || requirementsSummary.isBlank()) {
+                violations.add("requirementsSummary is required");
+            } else if (wordCount(requirementsSummary) > 500) {
+                violations.add("requirementsSummary must not exceed 500 words");
+            }
+            if (requiredBy == null) {
+                violations.add("requiredBy is required");
+            } else if (!requiredBy.isAfter(LocalDate.now(clock))) {
+                violations.add("requiredBy must be a future date");
+            }
+            if (sponsor == null) {
+                violations.add("sponsor is required");
+            }
+            if (benefits == null || benefits.isEmpty()) {
+                violations.add("benefits must contain at least one benefit type");
+            } else if (benefits.stream().anyMatch(Objects::isNull)) {
+                violations.add("benefits must not contain null values");
+            }
+            if (!violations.isEmpty()) {
+                throw new ProjectValidationException("ProjectRequest", violations);
+            }
             return new ProjectRequest(this, clock.instant());
+        }
+
+        private static int wordCount(String text) {
+            String trimmed = text.strip();
+            return trimmed.isEmpty() ? 0 : trimmed.split("\\s+").length;
         }
     }
 }
