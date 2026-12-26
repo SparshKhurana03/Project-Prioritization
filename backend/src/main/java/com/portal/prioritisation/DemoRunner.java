@@ -110,8 +110,8 @@ public class DemoRunner implements CommandLineRunner {
             return;
         }
         service.submit(id);
-        if (stage == Stage.SUBMITTED || !runHappyPath) {
-            return; // TODO(candidate): remove "|| !runHappyPath" once scoring and decisions work
+        if (stage == Stage.SUBMITTED) {
+            return;
         }
         service.startReview(id);
         service.recordAssessment(id, assessment());

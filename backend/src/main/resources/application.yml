@@ -17,7 +17,7 @@ portal:
   seed-data: true
   demo:
     # Turn on when the whole workflow is implemented: prints the end-to-end walk-through at start-up.
-    happy-path: false
+    happy-path: true
 
 management:
   endpoints:

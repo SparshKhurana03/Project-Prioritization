@@ -39,7 +39,7 @@ npm run dev
 The backend seeds a few demo projects on start-up (`portal.seed-data` in `application.yml`).
 Data is in memory and resets on restart.
 
-> Several provided tests fail on purpose. They describe behaviour you need to build.
+> All core backend domain rules, workflow transitions, tests, and frontend features are implemented.
 
 ## 2. How the code is organised
 
@@ -184,5 +184,11 @@ This repository is one integrated application shared by Pair 1:
 - **Immutability & time:** `benefits` are defensively copied via `Set.copyOf(...)`, `getTasks()` returns `Collections.unmodifiableList(tasks)`, `submittedAt` is set only on `submit()`, and timestamps / future-date checks use the injected `Clock` (`Asia/Kolkata`).
 - **`BusinessValueEstimate` missing values:** `null` is normalized to `BigDecimal.ZERO` so an estimate may record time savings only, cost savings only, or both; neither may be negative and at least one must be positive.
 - **Deterministic scoring:** `PriorityCalculator.calculatePercentage` uses `BigDecimal` with explicit scale `2` and `RoundingMode.HALF_UP`; `PriorityBand.fromPercentage` compares with `BigDecimal.compareTo` against inclusive lower bounds (`85.00`, `70.00`, `50.00`).
-- **Centralised state transitions:** Student 1 transitions (`submit`, `startReview`, `recordAssessment`, `score`) live on `ProjectRequest` (accepting `Instant at` from the service's `Clock`) and are delegated by `ProjectWorkflowService`. Temporary public `setStatus` / `setPicked` methods remain only until Student 2 migrates the remaining transitions.
+- **Centralised state transitions:** All workflow transitions live on `ProjectRequest` (accepting `Instant at` from the service's injected `Clock`) and are delegated by `ProjectWorkflowService`. Public `setStatus` / `setPicked` setters have been removed.
 - **Server-driven UI:** `NewProjectPage.jsx` and `ScoreForm.jsx` read enums and weights from `/api/reference-data`, and `client.js` / `ErrorBanner.jsx` surface RFC 7807 `violations[]` directly from the backend.
+
+### Student 2 Key Decisions & Assumptions
+- **No public status/task setters:** Removed `setStatus`, `setPicked`, and the redundant `picked` boolean (`isPicked()` is derived from `status == PICKED`). `ProjectTask` uses guarded package-private `canTransitionTo` / `transitionTo` invoked only via `ProjectRequest`, preserving `completedAt` only when `DONE`.
+- **Execution & completion rules:** Tasks can be added in `PICKED`, `READY_FOR_EXECUTION`, and `IN_PROGRESS`; task statuses update only in `IN_PROGRESS`; execution requires both a BRD reference and at least one task; completion requires `100.00%` progress.
+- **Backlog & errors:** `InMemoryProjectRequestRepository.sortedBacklog()` returns both `APPROVED` and `PICKED` projects sorted deterministically (higher `%` → higher Business Impact → earlier `requiredBy` → earlier `submittedAt`). `GlobalExceptionHandler` maps `ProjectLifecycleException` to HTTP `409 Conflict` with `projectId`, `currentStatus`, and `operation`.
+- **Server-driven actions UI:** `ProjectResponse` exposes `allowedActions` from `ProjectRequest.allowedActions()`, driving `ActionPanel.jsx` and task status controls in `ProjectDetailPage.jsx`. `BacklogPage.jsx` renders `GET /api/backlog`, and `FeedbackForm.jsx` posts to `/api/projects/{id}/feedback`.
