@@ -2,9 +2,13 @@ package com.portal.prioritisation.repository;
 
 import com.portal.prioritisation.domain.ProjectRequest;
 import com.portal.prioritisation.domain.ProjectStatus;
+import com.portal.prioritisation.domain.ScoreCard;
 import org.springframework.stereotype.Repository;
 
-import java.util.ArrayList;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +17,21 @@ import java.util.UUID;
 
 @Repository
 public class InMemoryProjectRequestRepository implements ProjectRequestRepository {
+
+    private static final Comparator<ProjectRequest> BACKLOG_ORDER = Comparator
+            .comparing(
+                    (ProjectRequest r) -> r.getScoreCard().map(ScoreCard::percentage).orElse(null),
+                    Comparator.nullsLast(Comparator.<BigDecimal>reverseOrder()))
+            .thenComparing(
+                    r -> r.getScoreCard().map(sc -> sc.scores().businessImpact()).orElse(null),
+                    Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(
+                    ProjectRequest::getRequiredBy,
+                    Comparator.nullsLast(Comparator.<LocalDate>naturalOrder()))
+            .thenComparing(
+                    r -> r.getSubmittedAt().orElse(null),
+                    Comparator.nullsLast(Comparator.<Instant>naturalOrder()))
+            .thenComparing(ProjectRequest::getId);
 
     private final Map<UUID, ProjectRequest> store = new HashMap<>();
 
@@ -29,14 +48,14 @@ public class InMemoryProjectRequestRepository implements ProjectRequestRepositor
 
     @Override
     public List<ProjectRequest> findAll() {
-        return new ArrayList<>(store.values());
+        return List.copyOf(store.values());
     }
 
     @Override
     public List<ProjectRequest> sortedBacklog() {
-        // TODO(candidate): apply the ordering present in the brief.
         return store.values().stream()
-                .filter(r -> r.getStatus() == ProjectStatus.APPROVED)
+                .filter(r -> r.getStatus() == ProjectStatus.APPROVED || r.getStatus() == ProjectStatus.PICKED)
+                .sorted(BACKLOG_ORDER)
                 .toList();
     }
 }

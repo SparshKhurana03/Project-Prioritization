@@ -41,6 +41,7 @@ export default function ProjectDetailPage() {
   if (!project) return <p className="muted">Loading…</p>;
 
   const card = project.scoreCard;
+  const allowed = new Set(project.allowedActions ?? []);
 
   return (
     <div className="detail">
@@ -131,7 +132,7 @@ export default function ProjectDetailPage() {
                   <td>{t.estimatedDays} d</td>
                   <td>{fmtDate(t.dueDate)}</td>
                   <td>
-                    {project.status !== 'COMPLETED' ? (
+                    {allowed.has('updateTaskStatus') ? (
                       <select aria-label={`Status of ${t.title}`} value={t.status} disabled={busy}
                               onChange={(e) => run(() => updateTaskStatus(project.id, t.id, e.target.value))}>
                         {(ref?.taskStatuses ?? ['TODO', 'IN_PROGRESS', 'DONE']).map((s) => <option key={s} value={s}>{label(s)}</option>)}

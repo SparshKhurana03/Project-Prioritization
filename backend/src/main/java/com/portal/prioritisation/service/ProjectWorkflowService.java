@@ -9,7 +9,6 @@ import com.portal.prioritisation.domain.RequirementsAssessment;
 import com.portal.prioritisation.domain.RequirementsDocumentRef;
 import com.portal.prioritisation.domain.ScoreCard;
 import com.portal.prioritisation.domain.TaskStatus;
-import com.portal.prioritisation.exception.ProjectLifecycleException;
 import com.portal.prioritisation.exception.ProjectNotFoundException;
 import com.portal.prioritisation.exception.ProjectValidationException;
 import com.portal.prioritisation.repository.ProjectRequestRepository;
@@ -66,6 +65,8 @@ public class ProjectWorkflowService {
         return repository.save(request);
     }
 
+    // ---- intake & prioritisation (student-1) ----------------------------------------------
+
     public ProjectRequest recordAssessment(UUID id, RequirementsAssessment assessment) {
         ProjectRequest request = get(id);
         request.recordAssessment(assessment, clock.instant());
@@ -83,49 +84,70 @@ public class ProjectWorkflowService {
         return repository.save(request);
     }
 
-    // ---- TODO(candidate) ------------------------------------------------------------------
-
+    // ---- workflow & delivery (student-2) --------------------------------------------------
     public ProjectRequest approve(UUID id, String decidedBy, String comment) {
-        throw new UnsupportedOperationException("TODO: approve");
+        ProjectRequest request = get(id);
+        request.approve(decidedBy, comment, clock.instant());
+        return repository.save(request);
     }
 
     public ProjectRequest reject(UUID id, String decidedBy, String comment) {
-        throw new UnsupportedOperationException("TODO: reject");
+        ProjectRequest request = get(id);
+        request.reject(decidedBy, comment, clock.instant());
+        return repository.save(request);
     }
 
     public ProjectRequest requestRework(UUID id, String decidedBy, String comment) {
-        throw new UnsupportedOperationException("TODO: requestRework");
+        ProjectRequest request = get(id);
+        request.requestRework(decidedBy, comment, clock.instant());
+        return repository.save(request);
     }
 
     public ProjectRequest resubmitForReview(UUID id) {
-        throw new UnsupportedOperationException("TODO: resubmitForReview");
+        ProjectRequest request = get(id);
+        request.resubmitForReview(clock.instant());
+        return repository.save(request);
     }
 
     public ProjectRequest pickForBacklog(UUID id, String pickedBy) {
-        throw new UnsupportedOperationException("TODO: pickForBacklog");
+        ProjectRequest request = get(id);
+        request.pickForBacklog(pickedBy, clock.instant());
+        return repository.save(request);
     }
 
     public ProjectRequest attachRequirementsDocument(UUID id, RequirementsDocumentRef document) {
-        throw new UnsupportedOperationException("TODO: attachRequirementsDocument");
+        ProjectRequest request = get(id);
+        request.attachRequirementsDocument(document, clock.instant());
+        return repository.save(request);
     }
 
     public ProjectRequest addTask(UUID id, ProjectTask task) {
-        throw new UnsupportedOperationException("TODO: addTask");
+        ProjectRequest request = get(id);
+        request.addTask(task);
+        return repository.save(request);
     }
 
     public ProjectRequest updateTaskStatus(UUID id, UUID taskId, TaskStatus status) {
-        throw new UnsupportedOperationException("TODO: updateTaskStatus");
+        ProjectRequest request = get(id);
+        request.updateTaskStatus(taskId, status, clock.instant());
+        return repository.save(request);
     }
 
     public ProjectRequest startExecution(UUID id) {
-        throw new UnsupportedOperationException("TODO: startExecution");
+        ProjectRequest request = get(id);
+        request.startExecution(clock.instant());
+        return repository.save(request);
     }
 
     public ProjectRequest completeProject(UUID id) {
-        throw new UnsupportedOperationException("TODO: completeProject");
+        ProjectRequest request = get(id);
+        request.completeProject(clock.instant());
+        return repository.save(request);
     }
 
     public ProjectRequest recordFeedback(UUID id, ProjectFeedback feedback) {
-        throw new UnsupportedOperationException("TODO: recordFeedback");
+        ProjectRequest request = get(id);
+        request.recordFeedback(feedback);
+        return repository.save(request);
     }
 }

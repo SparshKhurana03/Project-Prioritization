@@ -4,12 +4,14 @@ import com.portal.prioritisation.exception.ProjectLifecycleException;
 import com.portal.prioritisation.exception.ProjectValidationException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -44,7 +46,6 @@ public class ProjectRequest {
     private RequirementsAssessment assessment;
     private ScoreCard scoreCard;
     private final List<ApprovalDecision> decisions = new ArrayList<>();
-    private boolean picked;
     private String pickedBy;
     private Instant pickedAt;
     private RequirementsDocumentRef requirementsDocument;
@@ -80,39 +81,19 @@ public class ProjectRequest {
     // State changes
     // =====================================================================================
 
-    public void setStatus(ProjectStatus newStatus) {
-        history.add(new StatusChange(status, newStatus, newStatus.name(), Instant.now()));
-        this.status = newStatus;
-    }
-
-    public void setPicked(boolean picked) {
-        this.picked = picked;
-    }
-
     public void submit(Instant at) {
-        if (status != ProjectStatus.DRAFT) {
-            throw new ProjectLifecycleException(id, status, "submit", "only a DRAFT can be submitted");
-        }
-        Instant timestamp = Objects.requireNonNull(at, "at");
-        this.submittedAt = timestamp;
-        history.add(new StatusChange(status, ProjectStatus.SUBMITTED, "submit", timestamp));
-        this.status = ProjectStatus.SUBMITTED;
+        requireStatus("submit", ProjectStatus.DRAFT);
+        this.submittedAt = at;
+        transitionTo(ProjectStatus.SUBMITTED, "submit", at);
     }
 
     public void startReview(Instant at) {
-        if (status != ProjectStatus.SUBMITTED) {
-            throw new ProjectLifecycleException(id, status, "startReview", "only a SUBMITTED request can start review");
-        }
-        Instant timestamp = Objects.requireNonNull(at, "at");
-        history.add(new StatusChange(status, ProjectStatus.UNDER_REVIEW, "startReview", timestamp));
-        this.status = ProjectStatus.UNDER_REVIEW;
+        requireStatus("startReview", ProjectStatus.SUBMITTED);
+        transitionTo(ProjectStatus.UNDER_REVIEW, "startReview", at);
     }
 
     public void recordAssessment(RequirementsAssessment newAssessment, Instant at) {
-        if (status != ProjectStatus.UNDER_REVIEW) {
-            throw new ProjectLifecycleException(id, status, "recordAssessment",
-                    "assessment can only be recorded when UNDER_REVIEW");
-        }
+        requireStatus("recordAssessment", ProjectStatus.UNDER_REVIEW);
         if (newAssessment == null) {
             throw new ProjectValidationException("RequirementsAssessment", "assessment is required");
         }
@@ -122,9 +103,7 @@ public class ProjectRequest {
     }
 
     public void requireScorable() {
-        if (status != ProjectStatus.UNDER_REVIEW) {
-            throw new ProjectLifecycleException(id, status, "score", "only an UNDER_REVIEW request can be scored");
-        }
+        requireStatus("score", ProjectStatus.UNDER_REVIEW);
         if (assessment == null) {
             throw new ProjectLifecycleException(id, status, "score",
                     "cannot score a request without a requirements assessment");
@@ -136,15 +115,159 @@ public class ProjectRequest {
         if (newScoreCard == null) {
             throw new ProjectValidationException("ScoreCard", "scoreCard is required");
         }
-        Instant timestamp = Objects.requireNonNull(at, "at");
         this.scoreCard = newScoreCard;
-        history.add(new StatusChange(status, ProjectStatus.SCORED, "score", timestamp));
-        this.status = ProjectStatus.SCORED;
+        transitionTo(ProjectStatus.SCORED, "score", Objects.requireNonNull(at, "at"));
     }
 
-    // TODO(candidate): the remaining workflow operations (approve, reject, requestRework,
-    //  resubmitForReview, pickForBacklog, attachRequirementsDocument, addTask,
-    //  updateTaskStatus, startExecution, completeProject, recordFeedback) need somewhere to live.
+    public void approve(String decidedBy, String comment, Instant at) {
+        requireStatus("approve", ProjectStatus.SCORED);
+        String actor = requireNonBlank("decidedBy", decidedBy, "ApprovalDecision");
+        decisions.add(new ApprovalDecision(Decision.APPROVE, actor, comment, at));
+        transitionTo(ProjectStatus.APPROVED, "approve", at);
+    }
+
+    public void reject(String decidedBy, String comment, Instant at) {
+        requireStatus("reject", ProjectStatus.SCORED);
+        List<String> violations = new ArrayList<>();
+        if (decidedBy == null || decidedBy.isBlank()) {
+            violations.add("decidedBy is required");
+        }
+        if (comment == null || comment.isBlank()) {
+            violations.add("comment is required when rejecting a project");
+        }
+        if (!violations.isEmpty()) {
+            throw new ProjectValidationException("ApprovalDecision", violations);
+        }
+        decisions.add(new ApprovalDecision(Decision.REJECT, decidedBy.trim(), comment.trim(), at));
+        transitionTo(ProjectStatus.REJECTED, "reject", at);
+    }
+
+    public void requestRework(String decidedBy, String comment, Instant at) {
+        requireStatus("requestRework", ProjectStatus.SCORED);
+        List<String> violations = new ArrayList<>();
+        if (decidedBy == null || decidedBy.isBlank()) {
+            violations.add("decidedBy is required");
+        }
+        if (comment == null || comment.isBlank()) {
+            violations.add("comment is required when requesting rework");
+        }
+        if (!violations.isEmpty()) {
+            throw new ProjectValidationException("ApprovalDecision", violations);
+        }
+        decisions.add(new ApprovalDecision(Decision.REWORK, decidedBy.trim(), comment.trim(), at));
+        transitionTo(ProjectStatus.REWORK_REQUIRED, "requestRework", at);
+    }
+
+    public void resubmitForReview(Instant at) {
+        requireStatus("resubmitForReview", ProjectStatus.REWORK_REQUIRED);
+        transitionTo(ProjectStatus.UNDER_REVIEW, "resubmitForReview", at);
+    }
+
+    public void pickForBacklog(String pickedBy, Instant at) {
+        requireStatus("pickForBacklog", ProjectStatus.APPROVED);
+        String actor = requireNonBlank("pickedBy", pickedBy, "ProjectRequest");
+        this.pickedBy = actor;
+        this.pickedAt = at;
+        transitionTo(ProjectStatus.PICKED, "pickForBacklog", at);
+    }
+
+    public void attachRequirementsDocument(RequirementsDocumentRef document, Instant at) {
+        requireStatus("attachRequirementsDocument", ProjectStatus.PICKED);
+        if (document == null) {
+            throw new ProjectValidationException("RequirementsDocumentRef", "document is required");
+        }
+        this.requirementsDocument = document;
+        transitionTo(ProjectStatus.READY_FOR_EXECUTION, "attachRequirementsDocument", at);
+    }
+
+    public void addTask(ProjectTask task) {
+        requireStatus("addTask", ProjectStatus.PICKED, ProjectStatus.READY_FOR_EXECUTION, ProjectStatus.IN_PROGRESS);
+        if (task == null) {
+            throw new ProjectValidationException("ProjectTask", "task is required");
+        }
+        boolean duplicate = tasks.stream().anyMatch(existing -> existing.getId().equals(task.getId()));
+        if (duplicate) {
+            throw new ProjectValidationException("ProjectTask", "task already exists: " + task.getId());
+        }
+        tasks.add(task);
+    }
+
+    public void updateTaskStatus(UUID taskId, TaskStatus newStatus, Instant at) {
+        requireStatus("updateTaskStatus", ProjectStatus.IN_PROGRESS);
+        if (taskId == null) {
+            throw new ProjectValidationException("ProjectTask", "taskId is required");
+        }
+        if (newStatus == null) {
+            throw new ProjectValidationException("ProjectTask", "status is required");
+        }
+        ProjectTask task = tasks.stream()
+                .filter(t -> t.getId().equals(taskId))
+                .findFirst()
+                .orElseThrow(() -> new ProjectValidationException("ProjectTask", "task not found: " + taskId));
+        if (!task.canTransitionTo(newStatus)) {
+            throw new ProjectLifecycleException(id, status, "updateTaskStatus",
+                    "cannot transition task " + taskId + " from " + task.getStatus() + " to " + newStatus);
+        }
+        task.transitionTo(newStatus, at);
+    }
+
+    public void startExecution(Instant at) {
+        requireStatus("startExecution", ProjectStatus.READY_FOR_EXECUTION);
+        if (requirementsDocument == null) {
+            throw new ProjectLifecycleException(id, status, "startExecution",
+                    "requirements document must be attached before execution");
+        }
+        if (tasks.isEmpty()) {
+            throw new ProjectLifecycleException(id, status, "startExecution",
+                    "at least one task must exist before starting execution");
+        }
+        transitionTo(ProjectStatus.IN_PROGRESS, "startExecution", at);
+    }
+
+    public void completeProject(Instant at) {
+        requireStatus("completeProject", ProjectStatus.IN_PROGRESS);
+        if (tasks.isEmpty()) {
+            throw new ProjectLifecycleException(id, status, "completeProject",
+                    "cannot complete a project with no tasks");
+        }
+        BigDecimal progress = progressPercentage();
+        if (progress.compareTo(new BigDecimal("100.00")) != 0) {
+            throw new ProjectLifecycleException(id, status, "completeProject",
+                    "all tasks must be DONE before completing (current progress: " + progress + "%)");
+        }
+        this.completedAt = at;
+        transitionTo(ProjectStatus.COMPLETED, "completeProject", at);
+    }
+
+    public void recordFeedback(ProjectFeedback feedback) {
+        requireStatus("recordFeedback", ProjectStatus.COMPLETED);
+        if (feedback == null) {
+            throw new ProjectValidationException("ProjectFeedback", "feedback is required");
+        }
+        this.feedback = feedback;
+    }
+
+    private void transitionTo(ProjectStatus newStatus, String operation, Instant at) {
+        history.add(new StatusChange(status, newStatus, operation, at));
+        this.status = newStatus;
+    }
+
+    private void requireStatus(String operation, ProjectStatus... allowed) {
+        for (ProjectStatus candidate : allowed) {
+            if (this.status == candidate) {
+                return;
+            }
+        }
+        throw new ProjectLifecycleException(id, status, operation,
+                "allowed only when status is " + Arrays.toString(allowed));
+    }
+
+    private static String requireNonBlank(String field, String value, String subject) {
+        if (value == null || value.isBlank()) {
+            throw new ProjectValidationException(subject, field + " is required");
+        }
+        return value.trim();
+    }
 
     // =====================================================================================
     // Derived state
@@ -152,13 +275,40 @@ public class ProjectRequest {
 
     /** done / total x 100, two decimals. 0.00 when there are no tasks. */
     public BigDecimal progressPercentage() {
-        // TODO(candidate)
-        return BigDecimal.ZERO;
+        if (tasks.isEmpty()) {
+            return new BigDecimal("0.00");
+        }
+        long done = tasks.stream().filter(ProjectTask::isDone).count();
+        return BigDecimal.valueOf(done)
+                .multiply(new BigDecimal("100"))
+                .divide(BigDecimal.valueOf(tasks.size()), 2, RoundingMode.HALF_UP);
     }
 
     public boolean isClosed() {
-        // TODO(candidate)
-        return false;
+        return status.isTerminal();
+    }
+
+    /** Operations currently permitted by the workflow state machine. */
+    public List<String> allowedActions() {
+        return switch (status) {
+            case DRAFT -> List.of("submit");
+            case SUBMITTED -> List.of("startReview");
+            case UNDER_REVIEW -> assessment == null
+                    ? List.of("recordAssessment")
+                    : List.of("recordAssessment", "score");
+            case SCORED -> List.of("approve", "requestRework", "reject");
+            case REWORK_REQUIRED -> List.of("resubmitForReview");
+            case APPROVED -> List.of("pickForBacklog");
+            case PICKED -> List.of("attachRequirementsDocument", "addTask");
+            case READY_FOR_EXECUTION -> tasks.isEmpty()
+                    ? List.of("addTask")
+                    : List.of("addTask", "startExecution");
+            case IN_PROGRESS -> progressPercentage().compareTo(new BigDecimal("100.00")) == 0
+                    ? List.of("addTask", "updateTaskStatus", "completeProject")
+                    : List.of("addTask", "updateTaskStatus");
+            case COMPLETED -> List.of("recordFeedback");
+            case REJECTED -> List.of();
+        };
     }
 
     // =====================================================================================
@@ -177,7 +327,7 @@ public class ProjectRequest {
     public Set<BenefitType> getBenefits() { return benefits; }
     public Instant getCreatedAt() { return createdAt; }
     public ProjectStatus getStatus() { return status; }
-    public boolean isPicked() { return picked; }
+    public boolean isPicked() { return status == ProjectStatus.PICKED; }
     public Optional<Instant> getSubmittedAt() { return Optional.ofNullable(submittedAt); }
     public Optional<RequirementsAssessment> getAssessment() { return Optional.ofNullable(assessment); }
     public Optional<ScoreCard> getScoreCard() { return Optional.ofNullable(scoreCard); }
