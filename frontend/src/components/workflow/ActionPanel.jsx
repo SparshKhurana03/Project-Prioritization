@@ -7,9 +7,10 @@ import FeedbackForm from './FeedbackForm.jsx';
 import ScoreForm from './ScoreForm.jsx';
 import TaskForm from './TaskForm.jsx';
 
-/** Every workflow action for a project. */
+/** Workflow actions driven by the server's allowedActions list. */
 export default function ActionPanel({ project, busy, run }) {
   const id = project.id;
+  const allowed = new Set(project.allowedActions ?? []);
   const [pickedBy, setPickedBy] = useState('');
 
   const decide = (kind, body) => {
@@ -17,28 +18,60 @@ export default function ActionPanel({ project, busy, run }) {
     return run(() => call(id, body));
   };
 
+  const buttonActions = [
+    { key: 'submit', label: 'Submit request', call: () => projects.submitProject(id) },
+    { key: 'startReview', label: 'Start review', call: () => projects.startReview(id) },
+    { key: 'resubmitForReview', label: 'Resubmit for review', call: () => projects.resubmitForReview(id) },
+    { key: 'startExecution', label: 'Start execution', call: () => projects.startExecution(id) },
+    { key: 'completeProject', label: 'Complete project', call: () => projects.completeProject(id) },
+  ].filter((action) => allowed.has(action.key));
+
+  const canDecide = allowed.has('approve') || allowed.has('reject') || allowed.has('requestRework');
+
+  if (allowed.size === 0) {
+    return (
+      <p className="muted">
+        No further actions are available for this project (status: {project.status}).
+      </p>
+    );
+  }
+
   return (
     <div className="actions">
-      <div className="button-row">
-        <button disabled={busy} onClick={() => run(() => projects.submitProject(id))}>Submit request</button>
-        <button disabled={busy} onClick={() => run(() => projects.startReview(id))}>Start review</button>
-        <button disabled={busy} onClick={() => run(() => projects.resubmitForReview(id))}>Resubmit for review</button>
-        <button disabled={busy} onClick={() => run(() => projects.startExecution(id))}>Start execution</button>
-        <button disabled={busy} onClick={() => run(() => projects.completeProject(id))}>Complete project</button>
-      </div>
+      {buttonActions.length > 0 && (
+        <div className="button-row">
+          {buttonActions.map((action) => (
+            <button key={action.key} disabled={busy} onClick={() => run(action.call)}>
+              {action.label}
+            </button>
+          ))}
+        </div>
+      )}
 
-      <form className="card form inline" onSubmit={(e) => { e.preventDefault(); run(() => projects.pickForBacklog(id, { pickedBy })); }}>
-        <h3>Pick for backlog</h3>
-        <input aria-label="Picked by" placeholder="Picked by" value={pickedBy} onChange={(e) => setPickedBy(e.target.value)} />
-        <button type="submit" disabled={busy}>Pick</button>
-      </form>
+      {allowed.has('pickForBacklog') && (
+        <form className="card form inline" onSubmit={(e) => { e.preventDefault(); run(() => projects.pickForBacklog(id, { pickedBy })); }}>
+          <h3>Pick for backlog</h3>
+          <input aria-label="Picked by" placeholder="Picked by" value={pickedBy} onChange={(e) => setPickedBy(e.target.value)} />
+          <button type="submit" disabled={busy}>Pick</button>
+        </form>
+      )}
 
-      <AssessmentForm initial={project.assessment} busy={busy} onSubmit={(b) => run(() => projects.recordAssessment(id, b))} />
-      <ScoreForm busy={busy} onSubmit={(b) => run(() => projects.scoreProject(id, b))} />
-      <DecisionForm allowed={new Set(['approve', 'reject', 'requestRework'])} busy={busy} onDecide={decide} />
-      <DocumentForm busy={busy} onSubmit={(b) => run(() => projects.attachRequirementsDocument(id, b))} />
-      <TaskForm busy={busy} onSubmit={(b) => run(() => projects.addTask(id, b))} />
-      <FeedbackForm busy={busy} onSubmit={(b) => run(() => projects.recordFeedback(id, b))} />
+      {allowed.has('recordAssessment') && (
+        <AssessmentForm initial={project.assessment} busy={busy} onSubmit={(b) => run(() => projects.recordAssessment(id, b))} />
+      )}
+      {allowed.has('score') && (
+        <ScoreForm busy={busy} onSubmit={(b) => run(() => projects.scoreProject(id, b))} />
+      )}
+      {canDecide && <DecisionForm allowed={allowed} busy={busy} onDecide={decide} />}
+      {allowed.has('attachRequirementsDocument') && (
+        <DocumentForm busy={busy} onSubmit={(b) => run(() => projects.attachRequirementsDocument(id, b))} />
+      )}
+      {allowed.has('addTask') && (
+        <TaskForm busy={busy} onSubmit={(b) => run(() => projects.addTask(id, b))} />
+      )}
+      {allowed.has('recordFeedback') && (
+        <FeedbackForm initial={project.feedback} busy={busy} onSubmit={(b) => run(() => projects.recordFeedback(id, b))} />
+      )}
     </div>
   );
 }

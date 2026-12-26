@@ -4,6 +4,8 @@ import com.portal.prioritisation.exception.ProjectValidationException;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /** A unit of work inside a project. */
@@ -19,7 +21,7 @@ public class ProjectTask {
 
     private ProjectTask(String title, String details, int estimatedDays, LocalDate dueDate) {
         this.id = UUID.randomUUID();
-        this.title = title;
+        this.title = title.trim();
         this.details = details;
         this.estimatedDays = estimatedDays;
         this.dueDate = dueDate;
@@ -27,18 +29,44 @@ public class ProjectTask {
     }
 
     public static ProjectTask create(String title, String details, int estimatedDays, LocalDate dueDate) {
+        List<String> violations = new ArrayList<>();
         if (title == null || title.isBlank()) {
-            throw new ProjectValidationException("ProjectTask", "title is required");
+            violations.add("title is required");
+        }
+        if (estimatedDays <= 0) {
+            violations.add("estimatedDays must be positive");
+        }
+        if (dueDate == null) {
+            violations.add("dueDate is required");
+        }
+        if (!violations.isEmpty()) {
+            throw new ProjectValidationException("ProjectTask", violations);
         }
         return new ProjectTask(title, details, estimatedDays, dueDate);
     }
 
-    public void setStatus(TaskStatus status) {
-        this.status = status;
+    boolean canTransitionTo(TaskStatus next) {
+        if (next == null) {
+            return false;
+        }
+        if (this.status == next) {
+            return true;
+        }
+        return switch (this.status) {
+            case TODO -> next == TaskStatus.IN_PROGRESS || next == TaskStatus.DONE;
+            case IN_PROGRESS -> next == TaskStatus.DONE;
+            case DONE -> false;
+        };
     }
 
-    public void setCompletedAt(Instant completedAt) {
-        this.completedAt = completedAt;
+    void transitionTo(TaskStatus next, Instant at) {
+        if (this.status == next) {
+            return;
+        }
+        this.status = next;
+        if (next == TaskStatus.DONE) {
+            this.completedAt = at;
+        }
     }
 
     public boolean isDone() { return status == TaskStatus.DONE; }

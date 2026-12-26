@@ -49,7 +49,8 @@ public record ProjectResponse(
         boolean closed,
         Instant completedAt,
         ProjectFeedback feedback,
-        List<StatusChange> history) {
+        List<StatusChange> history,
+        List<String> allowedActions) {
 
     public record Task(UUID id, String title, String details, int estimatedDays, LocalDate dueDate,
                        TaskStatus status, Instant completedAt) {
@@ -86,6 +87,7 @@ public record ProjectResponse(
                 r.isClosed(),
                 r.getCompletedAt().orElse(null),
                 r.getFeedback().orElse(null),
-                r.getHistory());
+                r.getHistory(),
+                r.allowedActions());
     }
 }

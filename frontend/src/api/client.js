@@ -8,11 +8,16 @@ async function request(method, path, body) {
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) {
-    throw new Error(`Request failed: ${response.status}`);
-  }
   const text = await response.text();
-  return text ? JSON.parse(text) : null;
+  const data = text ? JSON.parse(text) : null;
+  if (!response.ok) {
+    const err = new Error(data?.detail || data?.title || `Request failed: ${response.status}`);
+    err.status = response.status;
+    err.title = data?.title;
+    err.violations = Array.isArray(data?.violations) ? data.violations : [];
+    throw err;
+  }
+  return data;
 }
 
 export const api = {

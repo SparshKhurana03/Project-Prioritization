@@ -1,5 +1,6 @@
 package com.portal.prioritisation.api;
 
+import com.portal.prioritisation.exception.ProjectLifecycleException;
 import com.portal.prioritisation.exception.ProjectNotFoundException;
 import com.portal.prioritisation.exception.ProjectValidationException;
 import org.springframework.http.HttpStatus;
@@ -25,7 +26,15 @@ public class GlobalExceptionHandler {
         return pd;
     }
 
-    // TODO(candidate): an invalid workflow transition currently surfaces as a 500 Internal Server Error.
+    @ExceptionHandler(ProjectLifecycleException.class)
+    public ProblemDetail lifecycle(ProjectLifecycleException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Invalid lifecycle transition");
+        pd.setProperty("projectId", ex.getProjectId());
+        pd.setProperty("currentStatus", ex.getCurrentStatus());
+        pd.setProperty("operation", ex.getOperation());
+        return pd;
+    }
 
     /** Starter only: lets the UI show which use cases are still unimplemented. */
     @ExceptionHandler(UnsupportedOperationException.class)
