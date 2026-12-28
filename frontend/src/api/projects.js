@@ -7,6 +7,14 @@ export const listProjects = (status) =>
 export const getProject = (id) => api.get(`/projects/${id}`);
 export const getBacklog = () => api.get('/backlog');
 export const getReferenceData = () => api.get('/reference-data');
+export const getActivity = (params = {}) => {
+  const query = new URLSearchParams();
+  if (params.limit) query.set('limit', params.limit);
+  if (params.eventType) query.set('eventType', params.eventType);
+  const qs = query.toString();
+  return api.get(qs ? `/activity?${qs}` : '/activity');
+};
+export const getProjectActivity = (id) => api.get(`/projects/${id}/activity`);
 
 export const createProject = (body) => api.post('/projects', body);
 export const submitProject = (id) => api.post(`/projects/${id}/submit`);

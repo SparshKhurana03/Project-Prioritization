@@ -3,6 +3,7 @@ package com.portal.prioritisation.api;
 import com.portal.prioritisation.domain.BenefitType;
 import com.portal.prioritisation.domain.BusinessUnit;
 import com.portal.prioritisation.domain.PriorityBand;
+import com.portal.prioritisation.domain.ProjectEventType;
 import com.portal.prioritisation.domain.ProjectStatus;
 import com.portal.prioritisation.domain.RequestType;
 import com.portal.prioritisation.domain.RequiredFor;
@@ -39,6 +40,7 @@ public class ReferenceDataController {
                 "projectStatuses", names(ProjectStatus.values()),
                 "taskStatuses", names(TaskStatus.values()),
                 "priorityBands", names(PriorityBand.values()),
+                "eventTypes", names(ProjectEventType.values()),
                 "scoringWeights", calculator.getWeights());
     }
 

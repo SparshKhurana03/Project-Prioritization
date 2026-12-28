@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { getProject, updateTaskStatus } from '../api/projects.js';
+import { getProject, getProjectActivity, updateTaskStatus } from '../api/projects.js';
 import { PriorityBadge, StatusBadge } from '../components/Badges.jsx';
 import ErrorBanner from '../components/ErrorBanner.jsx';
 import ProgressBar from '../components/ProgressBar.jsx';
@@ -12,15 +12,22 @@ export default function ProjectDetailPage() {
   const { id } = useParams();
   const { data: ref } = useReferenceData();
   const [project, setProject] = useState(null);
+  const [activity, setActivity] = useState([]);
   const [loadError, setLoadError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setProject(null);
+    setActivity([]);
     setLoadError(null);
     getProject(id).then(setProject).catch(setLoadError);
   }, [id]);
+
+  useEffect(() => {
+    if (!project) return;
+    getProjectActivity(id).then(setActivity).catch(() => setActivity([]));
+  }, [id, project]);
 
   /** Runs a workflow call, replaces the project with the server's response, reports errors. */
   const run = useCallback(async (call) => {
@@ -161,14 +168,34 @@ export default function ProjectDetailPage() {
       )}
 
       <section className="card">
-        <h2>History</h2>
-        <ol className="timeline">
-          {project.history.map((h, i) => (
-            <li key={i}>
-              <span className="muted">{fmtInstant(h.at)}</span> <code>{h.operation}</code> → <StatusBadge status={h.to} />
-            </li>
-          ))}
-        </ol>
+        <h2>Audit Log &amp; History</h2>
+        {activity.length > 0 ? (
+          <ol className="timeline">
+            {activity.map((ev) => (
+              <li key={ev.id}>
+                <span className="muted">{fmtInstant(ev.occurredAt)}</span>{' '}
+                <strong>{label(ev.eventType)}</strong>{' '}
+                <span className="muted">by {ev.actor}</span>{' '}
+                {ev.fromStatus && ev.fromStatus !== ev.toStatus ? (
+                  <>
+                    <StatusBadge status={ev.fromStatus} /> → <StatusBadge status={ev.toStatus} />
+                  </>
+                ) : (
+                  <StatusBadge status={ev.toStatus} />
+                )}
+                {ev.details && <div className="muted small">{ev.details}</div>}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <ol className="timeline">
+            {project.history.map((h, i) => (
+              <li key={i}>
+                <span className="muted">{fmtInstant(h.at)}</span> <code>{h.operation}</code> → <StatusBadge status={h.to} />
+              </li>
+            ))}
+          </ol>
+        )}
       </section>
     </div>
   );
