@@ -7,6 +7,7 @@ export const listProjects = (status) =>
 export const getProject = (id) => api.get(`/projects/${id}`);
 export const getBacklog = () => api.get('/backlog');
 export const getReferenceData = () => api.get('/reference-data');
+export const getCurrentUser = () => api.get('/me');
 
 export const createProject = (body) => api.post('/projects', body);
 export const submitProject = (id) => api.post(`/projects/${id}/submit`);

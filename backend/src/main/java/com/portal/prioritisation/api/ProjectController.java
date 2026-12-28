@@ -14,6 +14,7 @@ import com.portal.prioritisation.domain.RequirementsDocumentRef;
 import com.portal.prioritisation.domain.Sponsor;
 import com.portal.prioritisation.service.ProjectWorkflowService;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -68,6 +69,7 @@ public class ProjectController {
 
     @PostMapping("/projects")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('REQUESTER')")
     public ProjectResponse create(@RequestBody Requests.CreateProject body) {
         Sponsor sponsor = body.sponsorType() == null && body.sponsorName() == null
                 ? null
@@ -87,6 +89,7 @@ public class ProjectController {
     }
 
     @PostMapping("/projects/{id}/submit")
+    @PreAuthorize("hasRole('REQUESTER')")
     public ProjectResponse submit(@PathVariable UUID id) {
         return ProjectResponse.from(service.submit(id));
     }
@@ -94,11 +97,13 @@ public class ProjectController {
     // ---- review, scoring, decision -------------------------------------------------------
 
     @PostMapping("/projects/{id}/start-review")
+    @PreAuthorize("hasRole('EVALUATOR')")
     public ProjectResponse startReview(@PathVariable UUID id) {
         return ProjectResponse.from(service.startReview(id));
     }
 
     @PostMapping("/projects/{id}/assessment")
+    @PreAuthorize("hasRole('EVALUATOR')")
     public ProjectResponse recordAssessment(@PathVariable UUID id, @RequestBody Requests.Assessment body) {
         RequirementsAssessment assessment = new RequirementsAssessment(
                 body.summary(),
@@ -112,6 +117,7 @@ public class ProjectController {
     }
 
     @PostMapping("/projects/{id}/score")
+    @PreAuthorize("hasRole('EVALUATOR')")
     public ProjectResponse score(@PathVariable UUID id, @RequestBody Requests.Score body) {
         CriterionScores scores = new CriterionScores(body.businessImpact(), body.strategicAlignment(),
                 body.urgencyCompliance(), body.dataReadiness(), body.feasibilitySkills(), body.reuseScale());
@@ -119,21 +125,25 @@ public class ProjectController {
     }
 
     @PostMapping("/projects/{id}/approve")
+    @PreAuthorize("hasRole('HOD')")
     public ProjectResponse approve(@PathVariable UUID id, @RequestBody Requests.DecisionBody body) {
         return ProjectResponse.from(service.approve(id, body.decidedBy(), body.comment()));
     }
 
     @PostMapping("/projects/{id}/reject")
+    @PreAuthorize("hasRole('HOD')")
     public ProjectResponse reject(@PathVariable UUID id, @RequestBody Requests.DecisionBody body) {
         return ProjectResponse.from(service.reject(id, body.decidedBy(), body.comment()));
     }
 
     @PostMapping("/projects/{id}/rework")
+    @PreAuthorize("hasRole('HOD')")
     public ProjectResponse requestRework(@PathVariable UUID id, @RequestBody Requests.DecisionBody body) {
         return ProjectResponse.from(service.requestRework(id, body.decidedBy(), body.comment()));
     }
 
     @PostMapping("/projects/{id}/resubmit")
+    @PreAuthorize("hasRole('EVALUATOR')")
     public ProjectResponse resubmit(@PathVariable UUID id) {
         return ProjectResponse.from(service.resubmitForReview(id));
     }
@@ -141,11 +151,13 @@ public class ProjectController {
     // ---- backlog and execution -----------------------------------------------------------
 
     @PostMapping("/projects/{id}/pick")
+    @PreAuthorize("hasRole('IT_BA_LEAD')")
     public ProjectResponse pick(@PathVariable UUID id, @RequestBody Requests.Pick body) {
         return ProjectResponse.from(service.pickForBacklog(id, body.pickedBy()));
     }
 
     @PostMapping("/projects/{id}/requirements-document")
+    @PreAuthorize("hasRole('IT_BA_LEAD')")
     public ProjectResponse attachDocument(@PathVariable UUID id, @RequestBody Requests.RequirementsDocument body) {
         RequirementsDocumentRef doc = new RequirementsDocumentRef(body.documentId(), body.fileName(),
                 body.location(), body.version(), body.approvedBy(), clock.instant());
@@ -154,28 +166,33 @@ public class ProjectController {
 
     @PostMapping("/projects/{id}/tasks")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('IT_BA_LEAD')")
     public ProjectResponse addTask(@PathVariable UUID id, @RequestBody Requests.NewTask body) {
         ProjectTask task = ProjectTask.create(body.title(), body.details(), body.estimatedDays(), body.dueDate());
         return ProjectResponse.from(service.addTask(id, task));
     }
 
     @PatchMapping("/projects/{id}/tasks/{taskId}")
+    @PreAuthorize("hasRole('IT_BA_LEAD')")
     public ProjectResponse updateTask(@PathVariable UUID id, @PathVariable UUID taskId,
                                       @RequestBody Requests.TaskStatusChange body) {
         return ProjectResponse.from(service.updateTaskStatus(id, taskId, body.status()));
     }
 
     @PostMapping("/projects/{id}/start-execution")
+    @PreAuthorize("hasRole('IT_BA_LEAD')")
     public ProjectResponse startExecution(@PathVariable UUID id) {
         return ProjectResponse.from(service.startExecution(id));
     }
 
     @PostMapping("/projects/{id}/complete")
+    @PreAuthorize("hasRole('IT_BA_LEAD')")
     public ProjectResponse complete(@PathVariable UUID id) {
         return ProjectResponse.from(service.completeProject(id));
     }
 
     @PostMapping("/projects/{id}/feedback")
+    @PreAuthorize("hasRole('REQUESTER')")
     public ProjectResponse feedback(@PathVariable UUID id, @RequestBody Requests.Feedback body) {
         ProjectFeedback feedback = new ProjectFeedback(body.actualTimeSavedHours(), body.actualCostSavedInr(),
                 body.comment(), body.numberOfUsers(), body.adoptionPercentage(), clock.instant());
