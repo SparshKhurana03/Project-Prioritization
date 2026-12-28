@@ -31,6 +31,9 @@ public record ProjectFeedback(
         if (numberOfUsers < 0) {
             violations.add("numberOfUsers must not be negative");
         }
+        if (comment != null && comment.length() > 1000) {
+            violations.add("comment must not exceed 1000 characters");
+        }
         if (adoptionPercentage != null
                 && (adoptionPercentage.signum() < 0 || adoptionPercentage.compareTo(HUNDRED) > 0)) {
             violations.add("adoptionPercentage must be between 0 and 100");

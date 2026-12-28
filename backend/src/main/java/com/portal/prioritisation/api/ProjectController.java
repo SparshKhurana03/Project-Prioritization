@@ -12,6 +12,7 @@ import com.portal.prioritisation.domain.ProjectTask;
 import com.portal.prioritisation.domain.RequirementsAssessment;
 import com.portal.prioritisation.domain.RequirementsDocumentRef;
 import com.portal.prioritisation.domain.Sponsor;
+import com.portal.prioritisation.exception.ProjectValidationException;
 import com.portal.prioritisation.service.ProjectWorkflowService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -71,21 +73,41 @@ public class ProjectController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('REQUESTER')")
     public ProjectResponse create(@RequestBody Requests.CreateProject body) {
-        Sponsor sponsor = body.sponsorType() == null && body.sponsorName() == null
-                ? null
-                : new Sponsor(body.sponsorType(), body.sponsorName());
-        ProjectRequest draft = ProjectRequest.builder(clock)
-                .requesterName(body.requesterName())
-                .businessUnit(body.businessUnit())
-                .department(body.department())
-                .requiredFor(body.requiredFor())
-                .requestType(body.requestType())
-                .requirementsSummary(body.requirementsSummary())
-                .requiredBy(body.requiredBy())
-                .sponsor(sponsor)
-                .benefits(body.benefits())
-                .build();
-        return ProjectResponse.from(service.register(draft));
+        List<String> sponsorViolations = new ArrayList<>();
+        Sponsor sponsor = null;
+        if (body.sponsorType() != null || body.sponsorName() != null) {
+            try {
+                sponsor = new Sponsor(body.sponsorType(), body.sponsorName());
+            } catch (ProjectValidationException ex) {
+                sponsorViolations.addAll(ex.getViolations());
+            }
+        }
+        try {
+            ProjectRequest draft = ProjectRequest.builder(clock)
+                    .requesterName(body.requesterName())
+                    .businessUnit(body.businessUnit())
+                    .department(body.department())
+                    .requiredFor(body.requiredFor())
+                    .requestType(body.requestType())
+                    .requirementsSummary(body.requirementsSummary())
+                    .requiredBy(body.requiredBy())
+                    .sponsor(sponsor)
+                    .benefits(body.benefits())
+                    .build();
+            return ProjectResponse.from(service.register(draft));
+        } catch (ProjectValidationException ex) {
+            if (sponsorViolations.isEmpty()) {
+                throw ex;
+            }
+            List<String> combined = new ArrayList<>();
+            for (String v : ex.getViolations()) {
+                if (!"sponsor is required".equals(v)) {
+                    combined.add(v);
+                }
+            }
+            combined.addAll(sponsorViolations);
+            throw new ProjectValidationException("ProjectRequest", combined);
+        }
     }
 
     @PostMapping("/projects/{id}/submit")

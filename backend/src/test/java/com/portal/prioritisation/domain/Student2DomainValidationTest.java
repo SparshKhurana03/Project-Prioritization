@@ -34,6 +34,10 @@ class Student2DomainValidationTest {
                 () -> new RequirementsDocumentRef(" ", "notes.txt", "", 0, null, null));
 
         assertEquals(6, ex.getViolations().size());
+        assertThrows(ProjectValidationException.class,
+                () -> new RequirementsDocumentRef("BRD-3", ".docx", "sharepoint://brd/empty", 1, "HOD", NOW));
+        assertThrows(ProjectValidationException.class,
+                () -> new RequirementsDocumentRef("BRD-4", ".pdf", "sharepoint://brd/empty", 1, "HOD", NOW));
     }
 
     @Test
@@ -67,8 +71,10 @@ class Student2DomainValidationTest {
         assertEquals(10, valid.numberOfUsers());
 
         ProjectValidationException ex = assertThrows(ProjectValidationException.class,
-                () -> new ProjectFeedback(new BigDecimal("-1"), new BigDecimal("-5"), "bad", -1,
+                () -> new ProjectFeedback(new BigDecimal("-1"), new BigDecimal("-5"), "a".repeat(1001), -1,
                         new BigDecimal("100.01"), null));
-        assertEquals(5, ex.getViolations().size());
+        assertEquals(6, ex.getViolations().size());
+        assertEquals(1000, new ProjectFeedback(
+                BigDecimal.ZERO, BigDecimal.ZERO, "a".repeat(1000), 0, BigDecimal.ZERO, NOW).comment().length());
     }
 }

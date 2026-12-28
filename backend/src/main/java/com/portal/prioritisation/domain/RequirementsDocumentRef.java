@@ -27,8 +27,10 @@ public record RequirementsDocumentRef(
             violations.add("fileName is required");
         } else {
             String lower = fileName.trim().toLowerCase(Locale.ROOT);
-            if (!lower.endsWith(".docx") && !lower.endsWith(".pdf")) {
-                violations.add("fileName must end in .docx or .pdf");
+            boolean validExt = (lower.endsWith(".docx") && lower.length() > 5)
+                    || (lower.endsWith(".pdf") && lower.length() > 4);
+            if (!validExt) {
+                violations.add("fileName must end in .docx or .pdf with a non-empty name");
             }
         }
         if (location == null || location.isBlank()) {

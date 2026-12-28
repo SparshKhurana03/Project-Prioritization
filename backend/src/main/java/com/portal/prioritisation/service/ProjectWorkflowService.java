@@ -16,6 +16,9 @@ import com.portal.prioritisation.exception.ProjectValidationException;
 import com.portal.prioritisation.repository.ProjectRequestRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -93,7 +96,7 @@ public class ProjectWorkflowService {
         Instant at = clock.instant();
         request.startReview(at);
         ProjectRequest saved = repository.save(request);
-        publish(saved, ProjectEventType.REVIEW_STARTED, from, "system",
+        publish(saved, ProjectEventType.REVIEW_STARTED, from, currentActor(),
                 "Review started", at);
         return saved;
     }
@@ -167,7 +170,7 @@ public class ProjectWorkflowService {
         Instant at = clock.instant();
         request.resubmitForReview(at);
         ProjectRequest saved = repository.save(request);
-        publish(saved, ProjectEventType.RESUBMITTED, from, "system",
+        publish(saved, ProjectEventType.RESUBMITTED, from, currentActor(),
                 "Resubmitted for review after rework", at);
         return saved;
     }
@@ -200,7 +203,7 @@ public class ProjectWorkflowService {
         Instant at = clock.instant();
         request.addTask(task);
         ProjectRequest saved = repository.save(request);
-        publish(saved, ProjectEventType.TASK_ADDED, from, "system",
+        publish(saved, ProjectEventType.TASK_ADDED, from, currentActor(),
                 "Added task '" + task.getTitle() + "' (" + task.getEstimatedDays() + " d)", at);
         return saved;
     }
@@ -216,7 +219,7 @@ public class ProjectWorkflowService {
                 .findFirst()
                 .orElse(taskId.toString());
         ProjectRequest saved = repository.save(request);
-        publish(saved, ProjectEventType.TASK_UPDATED, from, "system",
+        publish(saved, ProjectEventType.TASK_UPDATED, from, currentActor(),
                 "Task '" + taskTitle + "' -> " + status + " (" + saved.progressPercentage() + "%)", at);
         return saved;
     }
@@ -227,7 +230,7 @@ public class ProjectWorkflowService {
         Instant at = clock.instant();
         request.startExecution(at);
         ProjectRequest saved = repository.save(request);
-        publish(saved, ProjectEventType.EXECUTION_STARTED, from, "system",
+        publish(saved, ProjectEventType.EXECUTION_STARTED, from, currentActor(),
                 "Execution started with " + saved.getTasks().size() + " task(s)", at);
         return saved;
     }
@@ -238,7 +241,7 @@ public class ProjectWorkflowService {
         Instant at = clock.instant();
         request.completeProject(at);
         ProjectRequest saved = repository.save(request);
-        publish(saved, ProjectEventType.COMPLETED, from, "system",
+        publish(saved, ProjectEventType.COMPLETED, from, currentActor(),
                 "Project completed at " + saved.progressPercentage() + "%", at);
         return saved;
     }
@@ -249,7 +252,7 @@ public class ProjectWorkflowService {
         Instant at = clock.instant();
         request.recordFeedback(feedback);
         ProjectRequest saved = repository.save(request);
-        publish(saved, ProjectEventType.FEEDBACK_RECORDED, from, "system",
+        publish(saved, ProjectEventType.FEEDBACK_RECORDED, from, currentActor(),
                 "Adoption " + feedback.adoptionPercentage() + "%, users " + feedback.numberOfUsers(), at);
         return saved;
     }
@@ -266,5 +269,13 @@ public class ProjectWorkflowService {
                 actor,
                 details,
                 at));
+    }
+
+    private static String currentActor() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+            return "system";
+        }
+        return auth.getName();
     }
 }

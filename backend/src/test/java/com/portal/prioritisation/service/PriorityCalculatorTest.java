@@ -47,5 +47,8 @@ class PriorityCalculatorTest {
         assertThrows(ProjectValidationException.class, () -> PriorityBand.fromPercentage(null));
         assertThrows(ProjectValidationException.class, () -> PriorityBand.fromPercentage(new BigDecimal("-0.01")));
         assertThrows(ProjectValidationException.class, () -> PriorityBand.fromPercentage(new BigDecimal("100.01")));
+
+        assertThrows(ProjectValidationException.class, () -> new ScoringWeights(20, 20, 15, 15, 15, 10));
+        assertThrows(ProjectValidationException.class, () -> new ScoringWeights(-5, 30, 20, 20, 20, 15));
     }
 }
