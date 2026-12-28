@@ -4,10 +4,10 @@ import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 
 const DEMO_USERS = [
-  ['requester', 'requester123', 'Requester', 'Create drafts, submit, and record feedback'],
-  ['evaluator', 'evaluator123', 'Evaluator', 'Start review, record assessment, score, and resubmit'],
-  ['hod', 'hod123', 'HOD', 'Approve, reject, or request rework'],
-  ['itba', 'itba123', 'IT-BA Lead', 'Pick backlog items, attach BRD, manage tasks, complete'],
+  { username: 'requester', password: 'requester123', role: 'Requester', badge: 'role-requester', desc: 'Create drafts, submit requests, and record feedback' },
+  { username: 'evaluator', password: 'evaluator123', role: 'Evaluator', badge: 'role-evaluator', desc: 'Start review, assess scope, score, and resubmit' },
+  { username: 'hod', password: 'hod123', role: 'HOD', badge: 'role-hod', desc: 'Approve, reject, or request rework' },
+  { username: 'itba', password: 'itba123', role: 'IT-BA Lead', badge: 'role-itba', desc: 'Pick backlog, attach BRD, track tasks, complete' },
 ];
 
 export default function LoginPage() {
@@ -35,34 +35,63 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="shell">
-      <header className="topbar">
-        <span className="brand">Project Prioritisation Portal</span>
-      </header>
-      <main className="content">
-        <form className="card form narrow" onSubmit={handleSubmit}>
-          <h1>Sign in</h1>
-          <p className="muted">Choose a demo role or sign in with your credentials. Access is enforced by Spring Security on the backend.</p>
+    <div className="auth-page">
+      <div className="auth-container">
+        <div className="auth-brand">
+          <div className="brand-mark">PP</div>
+          <h1>Project Prioritisation Portal</h1>
+          <p>Intake, scoring, approvals, delivery tracking, and audit logs</p>
+        </div>
+
+        <form className="auth-card form" onSubmit={handleSubmit}>
+          <h2>Sign in to your account</h2>
           <ErrorBanner error={error} />
-          <Field label="Username" name="username" value={username} onChange={(e) => setUsername(e.target.value)} />
-          <Field label="Password" name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <button type="submit" disabled={busy}>Sign in</button>
+          <Field
+            label="Username"
+            name="username"
+            placeholder="e.g. hod"
+            autoComplete="username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+          <Field
+            label="Password"
+            name="password"
+            type="password"
+            placeholder="Enter password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <button type="submit" className="btn-full" disabled={busy}>
+            {busy ? 'Signing in…' : 'Sign in'}
+          </button>
         </form>
 
-        <section className="card narrow" style={{ marginTop: '1rem' }}>
-          <h2>Quick demo sign-in</h2>
-          <div className="button-row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-            {DEMO_USERS.map(([u, p, roleLabel, desc]) => (
-              <button key={u} type="button" disabled={busy} onClick={() => signIn(u, p)} title={desc}>
-                {roleLabel} ({u})
-              </button>
-            ))}
-          </div>
-          <p className="muted small" style={{ marginTop: '0.75rem' }}>
-            Demo passwords follow <code>&lt;username&gt;123</code> (e.g. <code>hod</code> / <code>hod123</code>).
-          </p>
-        </section>
-      </main>
+        <div className="auth-divider">Quick demo sign-in</div>
+
+        <div className="role-grid">
+          {DEMO_USERS.map((u) => (
+            <button
+              key={u.username}
+              type="button"
+              className="role-card"
+              disabled={busy}
+              onClick={() => signIn(u.username, u.password)}
+            >
+              <div className="role-card-top">
+                <span className="role-card-title">{u.role}</span>
+                <span className={`role-card-user ${u.badge}`}>{u.username}</span>
+              </div>
+              <span className="role-card-desc">{u.desc}</span>
+            </button>
+          ))}
+        </div>
+
+        <p className="auth-hint">
+          Protected by Spring Security · Demo passwords: <code>&lt;username&gt;123</code>
+        </p>
+      </div>
     </div>
   );
 }

@@ -17,16 +17,21 @@ function AppShell() {
   return (
     <div className="shell">
       <header className="topbar">
-        <span className="brand">Project Prioritisation Portal</span>
+        <NavLink to="/" className="brand-link">
+          <span className="brand-mark">PP</span>
+          <span className="brand">Project Prioritisation Portal</span>
+        </NavLink>
         <nav>
           <NavLink to="/" end>Projects</NavLink>
           <NavLink to="/backlog">Backlog</NavLink>
           <NavLink to="/activity">Activity</NavLink>
-          {hasRole('REQUESTER') && <NavLink to="/new" className="nav-cta">New request</NavLink>}
-          <span className="muted small" style={{ marginLeft: '0.75rem' }}>
-            {user.username} ({user.roles.map(label).join(', ')})
+          {hasRole('REQUESTER') && <NavLink to="/new" className="nav-cta">+ New request</NavLink>}
+          <span className="nav-divider" aria-hidden="true" />
+          <span className="user-chip">
+            <strong>{user.username}</strong>
+            <span className="user-chip-role">{user.roles.map(label).join(', ')}</span>
           </span>
-          <button type="button" onClick={logout} style={{ marginLeft: '0.5rem' }}>Sign out</button>
+          <button type="button" className="secondary btn-sm" onClick={logout}>Sign out</button>
         </nav>
       </header>
       <main className="content">
