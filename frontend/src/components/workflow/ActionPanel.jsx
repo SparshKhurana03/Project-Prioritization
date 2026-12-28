@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import * as projects from '../../api/projects.js';
+import { useAuth } from '../../auth/AuthContext.jsx';
 import AssessmentForm from './AssessmentForm.jsx';
 import DecisionForm from './DecisionForm.jsx';
 import DocumentForm from './DocumentForm.jsx';
@@ -7,10 +8,30 @@ import FeedbackForm from './FeedbackForm.jsx';
 import ScoreForm from './ScoreForm.jsx';
 import TaskForm from './TaskForm.jsx';
 
-/** Workflow actions driven by the server's allowedActions list. */
+const ACTION_ROLES = {
+  submit: 'REQUESTER',
+  recordFeedback: 'REQUESTER',
+  startReview: 'EVALUATOR',
+  recordAssessment: 'EVALUATOR',
+  score: 'EVALUATOR',
+  resubmitForReview: 'EVALUATOR',
+  approve: 'HOD',
+  reject: 'HOD',
+  requestRework: 'HOD',
+  pickForBacklog: 'IT_BA_LEAD',
+  attachRequirementsDocument: 'IT_BA_LEAD',
+  addTask: 'IT_BA_LEAD',
+  updateTaskStatus: 'IT_BA_LEAD',
+  startExecution: 'IT_BA_LEAD',
+  completeProject: 'IT_BA_LEAD',
+};
+
+/** Workflow actions driven by the server's allowedActions list and filtered by role. */
 export default function ActionPanel({ project, busy, run }) {
   const id = project.id;
-  const allowed = new Set(project.allowedActions ?? []);
+  const { hasRole } = useAuth();
+  const serverAllowed = project.allowedActions ?? [];
+  const allowed = new Set(serverAllowed.filter((action) => !ACTION_ROLES[action] || hasRole(ACTION_ROLES[action])));
   const [pickedBy, setPickedBy] = useState('');
 
   const decide = (kind, body) => {
@@ -28,10 +49,18 @@ export default function ActionPanel({ project, busy, run }) {
 
   const canDecide = allowed.has('approve') || allowed.has('reject') || allowed.has('requestRework');
 
-  if (allowed.size === 0) {
+  if (serverAllowed.length === 0) {
     return (
       <p className="muted">
         No further actions are available for this project (status: {project.status}).
+      </p>
+    );
+  }
+
+  if (allowed.size === 0) {
+    return (
+      <p className="muted">
+        Your current role cannot perform the next action for this project (status: {project.status}).
       </p>
     );
   }

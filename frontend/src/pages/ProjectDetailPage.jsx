@@ -6,11 +6,13 @@ import ErrorBanner from '../components/ErrorBanner.jsx';
 import ProgressBar from '../components/ProgressBar.jsx';
 import ActionPanel from '../components/workflow/ActionPanel.jsx';
 import { useReferenceData } from '../hooks/useReferenceData.js';
+import { useAuth } from '../auth/AuthContext.jsx';
 import { fmtDate, fmtInr, fmtInstant, fmtPct, label } from '../format.js';
 
 export default function ProjectDetailPage() {
   const { id } = useParams();
   const { data: ref } = useReferenceData();
+  const { hasRole } = useAuth();
   const [project, setProject] = useState(null);
   const [activity, setActivity] = useState([]);
   const [loadError, setLoadError] = useState(null);
@@ -139,7 +141,7 @@ export default function ProjectDetailPage() {
                   <td>{t.estimatedDays} d</td>
                   <td>{fmtDate(t.dueDate)}</td>
                   <td>
-                    {allowed.has('updateTaskStatus') ? (
+                    {allowed.has('updateTaskStatus') && hasRole('IT_BA_LEAD') ? (
                       <select aria-label={`Status of ${t.title}`} value={t.status} disabled={busy}
                               onChange={(e) => run(() => updateTaskStatus(project.id, t.id, e.target.value))}>
                         {(ref?.taskStatuses ?? ['TODO', 'IN_PROGRESS', 'DONE']).map((s) => <option key={s} value={s}>{label(s)}</option>)}

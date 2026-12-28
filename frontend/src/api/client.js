@@ -1,6 +1,11 @@
 // Thin fetch wrapper used by every API call.
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api';
+let authToken = null;
+
+export function setAuthToken(token) {
+  authToken = token || null;
+}
 
 export class ApiError extends Error {
   constructor(status, problem) {
@@ -18,9 +23,12 @@ export class ApiError extends Error {
 }
 
 async function request(method, path, body) {
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (authToken) headers['Authorization'] = `Basic ${authToken}`;
   const response = await fetch(BASE_URL + path, {
     method,
-    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await response.text();
