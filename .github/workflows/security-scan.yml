@@ -1,0 +1,385 @@
+name: Reusable Unified Security Scan
+
+on:
+  workflow_call:
+    inputs:
+      scan_ref:
+        description: "Branch, tag, or commit to scan"
+        required: false
+        default: "main"
+        type: string
+
+      zap_target_url:
+        description: "Approved development or UAT URL for ZAP"
+        required: false
+        default: ""
+        type: string
+
+      run_zap:
+        description: "Whether OWASP ZAP should run"
+        required: false
+        default: false
+        type: boolean
+
+      upload_to_github_security:
+        description: "Upload SARIF files to GitHub Security"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    name: Gitleaks Secret Scan
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.scan_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Create report directory
+        run: mkdir -p reports
+
+      - name: Run Gitleaks
+        shell: bash
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/repository" \
+            zricethezav/gitleaks:latest \
+            detect \
+            --source="/repository" \
+            --no-banner \
+            --redact \
+            --report-format=sarif \
+            --report-path="/repository/reports/gitleaks.sarif" \
+            --exit-code=0
+
+      - name: Upload Gitleaks report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-sarif
+          path: reports/gitleaks.sarif
+          if-no-files-found: error
+          retention-days: 30
+
+  semgrep:
+    name: Semgrep Static Code Analysis
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.scan_ref }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Create report directory
+        run: mkdir -p reports
+
+      - name: Run Semgrep
+        shell: bash
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/src" \
+            semgrep/semgrep \
+            semgrep scan \
+            --config=p/default \
+            --config=p/owasp-top-ten \
+            --sarif \
+            --output=/src/reports/semgrep.sarif \
+            /src || true
+
+      - name: Upload Semgrep report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-sarif
+          path: reports/semgrep.sarif
+          if-no-files-found: error
+          retention-days: 30
+
+  trivy:
+    name: Trivy Repository Scan
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.scan_ref }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Create report directory
+        run: mkdir -p reports
+
+      - name: Run Trivy filesystem scan
+        shell: bash
+        run: |
+          docker run --rm \
+          -v "${GITHUB_WORKSPACE}:/repository" \
+          aquasec/trivy:latest \
+          filesystem \
+          --offline-scan \
+          --scanners vuln,secret,misconfig \
+          --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL \
+          --format sarif \
+          --output /repository/reports/trivy.sarif \
+          --exit-code 0 \
+          /repository || true
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-sarif
+          path: reports/trivy.sarif
+          if-no-files-found: error
+          retention-days: 30
+
+  zap:
+    name: OWASP ZAP Baseline Scan
+    if: ${{ inputs.run_zap && inputs.zap_target_url != '' }}
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.scan_ref }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Create ZAP working directory
+        run: |
+          mkdir -p zap-work
+          chmod 777 zap-work
+
+      - name: Create ZAP automation plan
+        shell: bash
+        env:
+          ZAP_TARGET_URL: ${{ inputs.zap_target_url }}
+        run: |
+          cat > zap-work/zap-automation.yaml <<EOF
+          env:
+            contexts:
+              - name: poc-context
+                urls:
+                  - "${ZAP_TARGET_URL}"
+                includePaths:
+                  - "${ZAP_TARGET_URL}.*"
+            parameters:
+              failOnError: false
+              failOnWarning: false
+              progressToStdout: true
+
+          jobs:
+            - type: passiveScan-config
+              parameters:
+                maxAlertsPerRule: 10
+                scanOnlyInScope: true
+
+            - type: spider
+              parameters:
+                context: poc-context
+                url: "${ZAP_TARGET_URL}"
+                maxDuration: 2
+
+            - type: passiveScan-wait
+              parameters:
+                maxDuration: 5
+
+            - type: report
+              parameters:
+                template: sarif-json
+                reportDir: /zap/wrk
+                reportFile: zap.sarif
+                reportTitle: OWASP ZAP Baseline Security Scan
+          EOF
+
+      - name: Run OWASP ZAP
+        shell: bash
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}/zap-work:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap.sh \
+            -cmd \
+            -autorun /zap/wrk/zap-automation.yaml
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-sarif
+          path: zap-work/zap.sarif
+          if-no-files-found: warn
+          retention-days: 30
+
+  consolidate:
+    name: Consolidate Security Reports
+    if: always()
+    needs:
+      - gitleaks
+      - semgrep
+      - trivy
+      - zap
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+    steps:
+      - name: Checkout Scanned Source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.scan_ref }}
+          fetch-depth: 1
+          persist-credentials: false
+          
+      - name: Create consolidated report directory
+        run: mkdir -p security-reports
+
+      - name: Download Gitleaks SARIF
+        uses: actions/download-artifact@v4
+        with:
+          name: gitleaks-sarif
+          path: security-reports/gitleaks
+
+      - name: Download Semgrep SARIF
+        uses: actions/download-artifact@v4
+        with:
+          name: semgrep-sarif
+          path: security-reports/semgrep
+
+      - name: Download Trivy SARIF
+        uses: actions/download-artifact@v4
+        with:
+          name: trivy-sarif
+          path: security-reports/trivy
+
+      - name: Download ZAP SARIF
+        if: ${{ inputs.run_zap && inputs.zap_target_url != '' }}
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: zap-sarif
+          path: security-reports/zap
+
+      - name: List generated reports
+        shell: bash
+        run: |
+          echo "Security reports generated:"
+          find security-reports -type f -name "*.sarif" -print
+
+      - name: Validate SARIF JSON
+        shell: bash
+        run: |
+          FAILED=0
+
+          while IFS= read -r report; do
+            echo "Validating ${report}"
+
+            if ! jq empty "${report}"; then
+              echo "Invalid JSON: ${report}"
+              FAILED=1
+            fi
+          done < <(find security-reports -type f -name "*.sarif")
+
+          exit "${FAILED}"
+
+      - name: Upload Gitleaks SARIF to GitHub Security
+        if: >
+          always() &&
+          inputs.upload_to_github_security &&
+          hashFiles('security-reports/gitleaks/*.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: security-reports/gitleaks
+          category: gitleaks
+
+      - name: Upload Semgrep SARIF to GitHub Security
+        if: >
+          always() &&
+          inputs.upload_to_github_security &&
+          hashFiles('security-reports/semgrep/*.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: security-reports/semgrep
+          category: semgrep
+
+      - name: Upload Trivy SARIF to GitHub Security
+        if: >
+          always() &&
+          inputs.upload_to_github_security &&
+          hashFiles('security-reports/trivy/*.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: security-reports/trivy
+          category: trivy
+
+      - name: Upload ZAP SARIF to GitHub Security
+        if: >
+          always() &&
+          inputs.upload_to_github_security &&
+          hashFiles('security-reports/zap/*.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: security-reports/zap
+          category: owasp-zap
+
+      - name: Upload consolidated SARIF artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-sarif-reports-${{ github.run_number }}
+          path: security-reports/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Create workflow summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Unified Security Scan"
+            echo ""
+            echo "| Scanner | Purpose | Report |"
+            echo "|---|---|---|"
+            echo "| Gitleaks | Secret detection | gitleaks.sarif |"
+            echo "| Semgrep | Static code analysis | semgrep.sarif |"
+            echo "| Trivy | Dependencies, secrets and configuration | trivy.sarif |"
+            echo "| OWASP ZAP | Dynamic web application analysis | zap.sarif |"
+            echo ""
+            echo "### Scan details"
+            echo ""
+            echo "- Repository: \`${GITHUB_REPOSITORY}\`"
+            echo "- Requested ref: \`${{ inputs.scan_ref }}\`"
+            echo "- Requested by: \`${GITHUB_ACTOR}\`"
+            echo "- Workflow run: \`${GITHUB_RUN_ID}\`"
+            echo "- ZAP enabled: \`${{ inputs.run_zap }}\`"
+            echo ""
+            echo "Download the consolidated SARIF artifact from this workflow run."
+          } >> "$GITHUB_STEP_SUMMARY"
